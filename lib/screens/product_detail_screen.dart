@@ -1,17 +1,17 @@
-// lib/screens/product_detail_screen.dart
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import '../widgets/product_hover_card.dart';
 
 class ProductDetailScreen extends StatefulWidget {
   final ProductItem product;
   final void Function(int quantity) onAddToCart;
+  final void Function(Color? initialColor, String category)? onTryAr;
 
   const ProductDetailScreen({
     super.key,
     required this.product,
     required this.onAddToCart,
+    this.onTryAr,
   });
 
   @override
@@ -29,12 +29,29 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   ProductItem get p => widget.product;
 
+  Color? get _selectedShadeColor {
+    if (p.shades.isEmpty) return null;
+    final safeIndex = _shade.clamp(0, p.shades.length - 1);
+    return p.shades[safeIndex].color;
+  }
+
   void _add() {
     Navigator.of(context).pop();
     widget.onAddToCart(_qty);
   }
 
-  Widget _circleButton({required IconData icon, required VoidCallback onTap, Color? color}) {
+  void _tryAr() {
+    final color = _selectedShadeColor;
+    final category = p.category;
+    Navigator.of(context).pop();
+    widget.onTryAr?.call(color, category);
+  }
+
+  Widget _circleButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    Color? color,
+  }) {
     return Material(
       color: Colors.white.withValues(alpha: 0.9),
       shape: const CircleBorder(),
@@ -70,7 +87,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           borderRadius: BorderRadius.circular(32),
           child: Stack(
             children: [
-              // Halo suave detrás del producto
               Positioned(
                 right: -60,
                 top: -40,
@@ -114,7 +130,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 right: 14,
                 top: 14,
                 child: _circleButton(
-                  icon: _fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  icon: _fav
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
                   color: crimson,
                   onTap: () => setState(() => _fav = !_fav),
                 ),
@@ -127,6 +145,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   Widget _shadeSelector() {
+    final safeIndex = _shade.clamp(0, p.shades.length - 1);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -134,11 +153,15 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           children: [
             const Text(
               'Tono',
-              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: ink),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: ink,
+              ),
             ),
             const SizedBox(width: 8),
             Text(
-              p.shades[_shade].name,
+              p.shades[safeIndex].name,
               style: const TextStyle(
                 fontSize: 13,
                 color: Color(0xFF6F6560),
@@ -152,7 +175,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           spacing: 12,
           runSpacing: 12,
           children: List.generate(p.shades.length, (i) {
-            final selected = i == _shade;
+            final selected = i == safeIndex;
             final shade = p.shades[i];
             return GestureDetector(
               onTap: () => setState(() => _shade = i),
@@ -175,7 +198,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     border: Border.all(color: const Color(0x14000000)),
                   ),
                   child: selected
-                      ? const Icon(Icons.check_rounded, size: 16, color: Colors.white)
+                      ? const Icon(
+                          Icons.check_rounded,
+                          size: 16,
+                          color: Colors.white,
+                        )
                       : null,
                 ),
               ),
@@ -183,6 +210,52 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           }),
         ),
       ],
+    );
+  }
+
+  Widget _tryArButton() {
+    if (widget.onTryAr == null) return const SizedBox.shrink();
+
+    final previewColor = _selectedShadeColor ?? crimson;
+
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton(
+        onPressed: _tryAr,
+        style: OutlinedButton.styleFrom(
+          backgroundColor: const Color(0xFFFFF4F1),
+          foregroundColor: crimson,
+          side: const BorderSide(color: Color(0xFFE5B8BC), width: 1.4),
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 16,
+              height: 16,
+              decoration: BoxDecoration(
+                color: previewColor,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 1.5),
+                boxShadow: const [
+                  BoxShadow(color: Color(0x26000000), blurRadius: 4),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Icon(Icons.face_retouching_natural_rounded, size: 19),
+            const SizedBox(width: 8),
+            const Text(
+              'Probar AR con este tono',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -211,7 +284,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
         boxShadow: [
-          BoxShadow(color: Color(0x14000000), blurRadius: 18, offset: Offset(0, -4)),
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 18,
+            offset: Offset(0, -4),
+          ),
         ],
       ),
       child: SafeArea(
@@ -236,7 +313,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     child: Text(
                       '$_qty',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -264,7 +344,10 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   'Agregar · ${ProductItem.formatCop(p.priceValue * _qty)}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                  ),
                 ),
               ),
             ),
@@ -300,7 +383,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                             Expanded(
                               child: Text(
                                 p.name,
-                                style: GoogleFonts.grandHotel(
+                                style: const TextStyle(
+                                  fontFamily: 'Grand Hotel',
                                   fontSize: 34,
                                   color: ink,
                                   height: 1.05,
@@ -324,8 +408,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                         const SizedBox(height: 10),
                         Row(
                           children: [
-                            const Icon(Icons.star_rounded,
-                                size: 18, color: Color(0xFFE0A21B)),
+                            const Icon(
+                              Icons.star_rounded,
+                              size: 18,
+                              color: Color(0xFFE0A21B),
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               p.rating.toStringAsFixed(1),
@@ -359,6 +446,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           const SizedBox(height: 24),
                           _shadeSelector(),
                         ],
+                        const SizedBox(height: 20),
+                        _tryArButton(),
                       ],
                     ),
                   ),

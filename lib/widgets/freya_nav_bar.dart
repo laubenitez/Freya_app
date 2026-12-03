@@ -1,6 +1,4 @@
-// lib/widgets/freya_nav_bar.dart
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 class FreyaNavItem {
   final IconData icon;
@@ -14,165 +12,93 @@ class FreyaNavItem {
   });
 }
 
-/// Barra de navegación flotante tipo píldora, con indicador deslizante.
 class FreyaNavBar extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onTap;
   final List<FreyaNavItem> items;
 
-  static const defaultItems = [
-    FreyaNavItem(
-      icon: Icons.home_outlined,
-      activeIcon: Icons.home_rounded,
-      label: 'Inicio',
-    ),
-    FreyaNavItem(
-      icon: Icons.shopping_bag_outlined,
-      activeIcon: Icons.shopping_bag_rounded,
-      label: 'Compras',
-    ),
-    FreyaNavItem(
-      icon: Icons.style_outlined,
-      activeIcon: Icons.style_rounded,
-      label: 'Solitario',
-    ),
-  ];
-
   const FreyaNavBar({
     super.key,
     required this.currentIndex,
     required this.onTap,
-    this.items = defaultItems,
+    required this.items,
   });
 
-  static const double _height = 68;
-  static const double _pad = 6;
+  static const crimson = Color(0xFF9E1B24);
+  static const creamTint = Color(0xFFFFF4F1);
+  static const ink = Color(0xFF1A1817);
+  static const muted = Color(0xFF8C7F79);
+  static const borderSoft = Color(0xFFEDE4DC);
 
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
-        child: Container(
-          height: _height,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(_height / 2),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFFAE212B), Color(0xFF86131B)],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF9E1B24).withValues(alpha: 0.38),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-              const BoxShadow(
-                color: Color(0x1A000000),
-                blurRadius: 6,
-                offset: Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(_pad),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final itemW = constraints.maxWidth / items.length;
-                final h = constraints.maxHeight;
+    final bottomPad = MediaQuery.of(context).padding.bottom;
 
-                return Stack(
-                  children: [
-                    // Indicador deslizante
-                    AnimatedPositioned(
-                      duration: const Duration(milliseconds: 380),
-                      curve: Curves.easeOutBack,
-                      left: itemW * currentIndex,
-                      top: 0,
-                      width: itemW,
-                      height: h,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(h / 2 - 2),
-                          color: Colors.black.withValues(alpha: 0.2),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.1),
-                          ),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, (bottomPad > 0 ? bottomPad : 10) + 6),
+      child: Container(
+        height: 64,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: borderSoft, width: 1.2),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x1C4A0E16),
+              blurRadius: 22,
+              offset: Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Row(
+          children: List.generate(items.length, (index) {
+            final item = items[index];
+            final isSelected = index == currentIndex;
+
+            return Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onTap(index),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  margin: const EdgeInsets.symmetric(vertical: 7, horizontal: 2),
+                  decoration: BoxDecoration(
+                    color: isSelected ? creamTint : Colors.transparent,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AnimatedScale(
+                        scale: isSelected ? 1.08 : 1.0,
+                        duration: const Duration(milliseconds: 180),
+                        curve: Curves.easeOutCubic,
+                        child: Icon(
+                          isSelected ? item.activeIcon : item.icon,
+                          size: 21,
+                          color: isSelected ? crimson : muted,
                         ),
                       ),
-                    ),
-                    Row(
-                      children: List.generate(items.length, (i) {
-                        final selected = i == currentIndex;
-                        final item = items[i];
-                        final color = Colors.white
-                            .withValues(alpha: selected ? 1.0 : 0.72);
-
-                        return SizedBox(
-                          width: itemW,
-                          height: h,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {
-                              if (i != currentIndex) {
-                                HapticFeedback.selectionClick();
-                              }
-                              onTap(i);
-                            },
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                AnimatedScale(
-                                  scale: selected ? 1.12 : 1.0,
-                                  duration: const Duration(milliseconds: 260),
-                                  curve: Curves.easeOutBack,
-                                  child: Icon(
-                                    selected ? item.activeIcon : item.icon,
-                                    size: 24,
-                                    color: color,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                AnimatedDefaultTextStyle(
-                                  duration: const Duration(milliseconds: 220),
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    height: 1.1,
-                                    fontWeight: selected
-                                        ? FontWeight.w800
-                                        : FontWeight.w500,
-                                    color: color,
-                                  ),
-                                  child: Text(
-                                    item.label,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                AnimatedContainer(
-                                  duration: const Duration(milliseconds: 260),
-                                  curve: Curves.easeOutBack,
-                                  width: selected ? 5 : 0,
-                                  height: selected ? 5 : 0,
-                                  decoration: const BoxDecoration(
-                                    color: Colors.white,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
+                      const SizedBox(height: 2),
+                      Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight:
+                              isSelected ? FontWeight.w800 : FontWeight.w600,
+                          color: isSelected ? crimson : ink,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
         ),
       ),
     );

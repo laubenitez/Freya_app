@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 class HomeScreen extends StatelessWidget {
   final ValueChanged<int> onNavigateTab;
@@ -21,7 +20,7 @@ class HomeScreen extends StatelessWidget {
         physics: const BouncingScrollPhysics(),
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 40),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 96),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
                 _topBar(),
@@ -30,11 +29,12 @@ class HomeScreen extends StatelessWidget {
                 const SizedBox(height: 28),
                 _story(),
                 const SizedBox(height: 26),
-                Text(
-                  'Tres musas, una marca',
-                  style: GoogleFonts.grandHotel(
+                const Text(
+                  '─ Tres musas, una marca ─',
+                  style: TextStyle(
+                    fontFamily: 'Grand Hotel',
                     fontSize: 34,
-                    color: ink,
+                    color: crimson,
                     height: 1.05,
                   ),
                 ),
@@ -45,7 +45,7 @@ class HomeScreen extends StatelessWidget {
                       'Nuestro nombre viene de la diosa nórdica del amor y la '
                       'belleza. Fórmulas luminosas que se sienten como piel.',
                   imagePath: 'assets/images/belleza.png',
-                  fallback: '✿',
+                  fallbackIcon: Icons.auto_awesome_rounded,
                   accent: Color(0xFF9E1B24),
                   tint: Color(0xFFFFE9EA),
                   imageLeft: false,
@@ -59,7 +59,7 @@ class HomeScreen extends StatelessWidget {
                       'Carmesí, negro y crema: la paleta de una mesa de póker. '
                       'Elegancia clásica con un toque atrevido.',
                   imagePath: 'assets/images/reina.jpg',
-                  fallback: '♠',
+                  fallbackIcon: Icons.style_rounded,
                   accent: Color(0xFF1A1817),
                   tint: Color(0xFFF1E9E4),
                   imageLeft: true,
@@ -73,7 +73,7 @@ class HomeScreen extends StatelessWidget {
                       'La pieza más poderosa del tablero. Looks seguros, '
                       'pensados y con carácter.',
                   imagePath: 'assets/images/chess.png',
-                  fallback: '♛',
+                  fallbackIcon: Icons.workspace_premium_rounded,
                   accent: Color(0xFF8A1C3A),
                   tint: Color(0xFFFBE6EE),
                   imageLeft: false,
@@ -95,21 +95,18 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _topBar() {
-    return Column(
+    return const Row(
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const SizedBox(width: 8),
-            Text(
-              'Freya',
-              style: GoogleFonts.grandHotel(
-                fontSize: 36,
-                color: crimson,
-                height: 1.0,
-              ),
-            ),
-          ],
+        SizedBox(width: 8),
+        Text(
+          'Freya',
+          style: TextStyle(
+            fontFamily: 'Grand Hotel',
+            fontSize: 36,
+            color: crimson,
+            height: 1.0,
+          ),
         ),
       ],
     );
@@ -137,9 +134,10 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
                 child: const Center(
-                  child: Text(
-                    '♛',
-                    style: TextStyle(fontSize: 120, color: Color(0x66FFFFFF)),
+                  child: Icon(
+                    Icons.workspace_premium_rounded,
+                    size: 110,
+                    color: Color(0x66FFFFFF),
                   ),
                 ),
               ),
@@ -170,9 +168,10 @@ class HomeScreen extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
+                  const Text(
                     'Belleza con\ncarácter de reina',
-                    style: GoogleFonts.grandHotel(
+                    style: TextStyle(
+                      fontFamily: 'Grand Hotel',
                       fontSize: 46,
                       color: cream,
                       height: 1.0,
@@ -203,7 +202,7 @@ class HomeScreen extends StatelessWidget {
                         label: 'Jugar Solitario',
                         icon: Icons.style_rounded,
                         primary: false,
-                        onTap: () => onNavigateTab(2),
+                        onTap: () => onNavigateTab(3),
                       ),
                     ],
                   ),
@@ -236,10 +235,10 @@ class HomeScreen extends StatelessWidget {
           ),
         ],
       ),
-      child: Column(
+      child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          Text(
             'NUESTRA HISTORIA',
             style: TextStyle(
               color: crimson,
@@ -248,17 +247,18 @@ class HomeScreen extends StatelessWidget {
               letterSpacing: 1.6,
             ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
           Text(
             'Nacida de una diosa',
-            style: GoogleFonts.grandHotel(
+            style: TextStyle(
+              fontFamily: 'Grand Hotel',
               fontSize: 38,
               color: ink,
               height: 1.05,
             ),
           ),
-          const SizedBox(height: 10),
-          const Text(
+          SizedBox(height: 10),
+          Text(
             'Freya nace para mujeres que juegan con inteligencia y brillan '
             'con luz propia. Tomamos la belleza de la diosa, el glamour de '
             'una mesa de póker y la fuerza de una reina de ajedrez para crear '
@@ -281,15 +281,24 @@ class HomeScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
+          const Text(
             'Juega tus cartas',
-            style: GoogleFonts.grandHotel(fontSize: 36, color: cream, height: 1.05),
+            style: TextStyle(
+              fontFamily: 'Grand Hotel',
+              fontSize: 36,
+              color: cream,
+              height: 1.05,
+            ),
           ),
           const SizedBox(height: 8),
           const Text(
             'Explora la colección o relájate con una partida de Solitario '
             'Freya, con cartas ilustradas con el sello de la reina.',
-            style: TextStyle(color: Color(0xFFE8CFCB), fontSize: 13.5, height: 1.45),
+            style: TextStyle(
+              color: Color(0xFFE8CFCB),
+              fontSize: 13.5,
+              height: 1.45,
+            ),
           ),
           const SizedBox(height: 16),
           Wrap(
@@ -306,7 +315,7 @@ class HomeScreen extends StatelessWidget {
                 label: 'Solitario',
                 icon: Icons.style_rounded,
                 primary: false,
-                onTap: () => onNavigateTab(2),
+                onTap: () => onNavigateTab(3),
               ),
             ],
           ),
@@ -316,9 +325,6 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Efecto de scroll: entrega progreso de entrada (0→1) y parallax (-1→1)
-// ---------------------------------------------------------------------------
 class _ScrollFx extends StatefulWidget {
   final Widget Function(BuildContext context, double progress, double parallax)
       builder;
@@ -377,15 +383,12 @@ class _ScrollFxState extends State<_ScrollFx> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Tarjeta de musa con imagen que sobresale
-// ---------------------------------------------------------------------------
 class _PillarCard extends StatelessWidget {
   final String badge;
   final String title;
   final String description;
   final String imagePath;
-  final String fallback;
+  final IconData fallbackIcon;
   final Color accent;
   final Color tint;
   final bool imageLeft;
@@ -397,7 +400,7 @@ class _PillarCard extends StatelessWidget {
     required this.title,
     required this.description,
     required this.imagePath,
-    required this.fallback,
+    required this.fallbackIcon,
     required this.accent,
     required this.tint,
     required this.imageLeft,
@@ -410,9 +413,10 @@ class _PillarCard extends StatelessWidget {
       imagePath,
       fit: BoxFit.contain,
       errorBuilder: (_, _, _) => Center(
-        child: Text(
-          fallback,
-          style: TextStyle(fontSize: 72, color: accent.withValues(alpha: 0.45)),
+        child: Icon(
+          fallbackIcon,
+          size: 64,
+          color: accent.withValues(alpha: 0.45),
         ),
       ),
     );
@@ -421,7 +425,11 @@ class _PillarCard extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(10),
         boxShadow: const [
-          BoxShadow(color: Color(0x40000000), blurRadius: 16, offset: Offset(0, 8)),
+          BoxShadow(
+            color: Color(0x40000000),
+            blurRadius: 16,
+            offset: Offset(0, 8),
+          ),
         ],
       ),
       child: ClipRRect(borderRadius: BorderRadius.circular(10), child: img),
@@ -456,7 +464,10 @@ class _PillarCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: const Color(0xFFEDE4DC), width: 1.2),
+                      border: Border.all(
+                        color: const Color(0xFFEDE4DC),
+                        width: 1.2,
+                      ),
                       boxShadow: const [
                         BoxShadow(
                           color: Color(0x0F000000),
@@ -500,7 +511,6 @@ class _PillarCard extends StatelessWidget {
                       ],
                     ),
                   ),
-                  // Halo de color detrás de la imagen
                   Positioned(
                     top: 30,
                     left: imageLeft ? 14 : null,
@@ -510,11 +520,13 @@ class _PillarCard extends StatelessWidget {
                       child: Container(
                         width: 120,
                         height: 120,
-                        decoration: BoxDecoration(color: tint, shape: BoxShape.circle),
+                        decoration: BoxDecoration(
+                          color: tint,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                     ),
                   ),
-                  // Imagen que sobresale con parallax
                   Positioned(
                     top: -40,
                     left: imageLeft ? 10 : null,
@@ -542,17 +554,14 @@ class _PillarCard extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Carrusel de productos estilo baraja
-// ---------------------------------------------------------------------------
 class _CarouselHeader extends StatelessWidget {
   const _CarouselHeader();
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return const Column(
       children: [
-        const Text(
+        Text(
           'LA BARAJA FREYA',
           style: TextStyle(
             color: HomeScreen.crimson,
@@ -561,11 +570,12 @@ class _CarouselHeader extends StatelessWidget {
             letterSpacing: 1.8,
           ),
         ),
-        const SizedBox(height: 4),
+        SizedBox(height: 4),
         Text(
           'Elige tu carta ganadora',
           textAlign: TextAlign.center,
-          style: GoogleFonts.grandHotel(
+          style: TextStyle(
+            fontFamily: 'Grand Hotel',
             fontSize: 36,
             color: HomeScreen.ink,
             height: 1.05,
@@ -579,9 +589,15 @@ class _CarouselHeader extends StatelessWidget {
 class _CardData {
   final String image;
   final String rank;
-  final String suit;
+  final IconData suitIcon;
+  final bool isDarkSuit;
 
-  const _CardData(this.image, this.rank, this.suit);
+  const _CardData(
+    this.image,
+    this.rank,
+    this.suitIcon, {
+    this.isDarkSuit = false,
+  });
 }
 
 class _ProductCarousel extends StatefulWidget {
@@ -596,18 +612,20 @@ class _ProductCarousel extends StatefulWidget {
 class _ProductCarouselState extends State<_ProductCarousel> {
   static const _initial = 3;
   static const _cards = [
-    _CardData('assets/images/gloss.png', 'J', '♦'),
-    _CardData('assets/images/rubor.png', '10', '♥'),
-    _CardData('assets/images/paleta.png', '9', '♦'),
-    _CardData('assets/images/serum.png', '8', '♥'),
-    _CardData('assets/images/labial.png', '7', '♦'),
-    _CardData('assets/images/base.png', 'Q', '♥'),
-    _CardData('assets/images/polvo.png', 'K', '♦'),
-    _CardData('assets/images/corrector.png', 'A', '♥'),
+    _CardData('assets/images/gloss.png', 'J', Icons.favorite_rounded),
+    _CardData('assets/images/rubor.png', '10', Icons.favorite_rounded),
+    _CardData('assets/images/paleta.png', '9', Icons.favorite_rounded),
+    _CardData('assets/images/serum.png', '8', Icons.favorite_rounded),
+    _CardData('assets/images/labial.png', '7', Icons.favorite_rounded),
+    _CardData('assets/images/base.png', 'Q', Icons.favorite_rounded),
+    _CardData('assets/images/polvo.png', 'K', Icons.favorite_rounded),
+    _CardData('assets/images/corrector.png', 'A', Icons.favorite_rounded),
   ];
 
-  final PageController _ctrl =
-      PageController(viewportFraction: 0.62, initialPage: _initial);
+  final PageController _ctrl = PageController(
+    viewportFraction: 0.62,
+    initialPage: _initial,
+  );
 
   @override
   void dispose() {
@@ -648,7 +666,10 @@ class _ProductCarouselState extends State<_ProductCarousel> {
                       ..rotateZ(diff.clamp(-2.0, 2.0) * 0.15)
                       ..scale(scale, scale, 1.0),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 20),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 20,
+                      ),
                       child: Center(
                         child: AspectRatio(
                           aspectRatio: 0.64,
@@ -728,7 +749,8 @@ class _PlayingCard extends StatelessWidget {
             fontWeight: FontWeight.w900,
           ),
         ),
-        Text(data.suit, style: TextStyle(color: color, fontSize: 16, height: 1.1)),
+        const SizedBox(height: 2),
+        Icon(data.suitIcon, color: color, size: 15),
       ],
     );
   }
@@ -736,7 +758,7 @@ class _PlayingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const crimson = HomeScreen.crimson;
-    final suitColor = (data.suit == '♠' || data.suit == '♣')
+    final suitColor = data.isDarkSuit
         ? HomeScreen.ink
         : const Color(0xFF5A1620);
 
@@ -790,7 +812,7 @@ class _PlayingCard extends StatelessWidget {
                     data.image,
                     fit: BoxFit.contain,
                     errorBuilder: (_, _, _) => const Icon(
-                      Icons.spa,
+                      Icons.spa_rounded,
                       color: crimson,
                       size: 40,
                     ),
@@ -807,7 +829,10 @@ class _PlayingCard extends StatelessWidget {
                     opacity: ((focus - 0.4) / 0.6).clamp(0.0, 1.0),
                     child: Center(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 9,
+                        ),
                         decoration: BoxDecoration(
                           color: crimson,
                           borderRadius: BorderRadius.circular(20),
@@ -892,7 +917,11 @@ class _PillButtonState extends State<_PillButton> {
               const SizedBox(width: 8),
               Text(
                 widget.label,
-                style: TextStyle(color: fg, fontSize: 13, fontWeight: FontWeight.w700),
+                style: TextStyle(
+                  color: fg,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ],
           ),

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'screens/splash_screen.dart';
 
 void main() {
@@ -16,13 +15,12 @@ class FreyaApp extends StatelessWidget {
     const crimson = Color(0xFF9E1B24);
     const ink = Color(0xFF1A1817);
 
-    final baseText = GoogleFonts.plusJakartaSansTextTheme();
-
     return MaterialApp(
       title: 'Freya',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
+        fontFamily: 'Plus Jakarta Sans',
         scaffoldBackgroundColor: creamBg,
         colorScheme: ColorScheme.fromSeed(
           seedColor: crimson,
@@ -30,12 +28,18 @@ class FreyaApp extends StatelessWidget {
           surface: creamBg,
           onSurface: ink,
         ),
-        textTheme: baseText.copyWith(
-          headlineMedium: GoogleFonts.playfairDisplay(
+        textTheme: const TextTheme().apply(
+          fontFamily: 'Plus Jakarta Sans',
+          bodyColor: ink,
+          displayColor: ink,
+        ).copyWith(
+          headlineMedium: const TextStyle(
+            fontFamily: 'Playfair Display',
             color: ink,
             fontWeight: FontWeight.w700,
           ),
-          titleLarge: GoogleFonts.playfairDisplay(
+          titleLarge: const TextStyle(
+            fontFamily: 'Playfair Display',
             color: ink,
             fontWeight: FontWeight.w700,
           ),

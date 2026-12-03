@@ -70,7 +70,8 @@ class _SplashScreenState extends State<SplashScreen>
                 const SizedBox(height: 12),
                 Text(
                   'Freya',
-                  style: GoogleFonts.grandHotel(
+                  style: const TextStyle(
+                    fontFamily: 'Grand Hotel',
                     color: crimson,
                     fontSize: 44,
                     height: 1.0,

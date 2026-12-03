@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../widgets/freya_nav_bar.dart';
 import 'home_screen.dart';
 import 'shop_screen.dart';
+import 'ar_makeup_screen.dart';
 import 'solitaire_screen.dart';
 
 class MainShell extends StatefulWidget {
@@ -13,6 +14,8 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _currentIndex = 0;
+  Color? _arColor;
+  String? _arCategory;
 
   static const _navItems = [
     FreyaNavItem(
@@ -26,6 +29,11 @@ class _MainShellState extends State<MainShell> {
       label: 'Compras',
     ),
     FreyaNavItem(
+      icon: Icons.face_retouching_natural_outlined,
+      activeIcon: Icons.face_retouching_natural,
+      label: 'Probar',
+    ),
+    FreyaNavItem(
       icon: Icons.style_outlined,
       activeIcon: Icons.style_rounded,
       label: 'Solitario',
@@ -33,15 +41,29 @@ class _MainShellState extends State<MainShell> {
   ];
 
   void _goToTab(int index) {
-    if (index < 0 || index > 2) return;
+    if (index < 0 || index > 3) return;
     setState(() => _currentIndex = index);
+  }
+
+  void _openArWithShade(Color? color, String category) {
+    setState(() {
+      _arColor = color;
+      _arCategory = category;
+      _currentIndex = 2; // Pestaña "Probar"
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
       HomeScreen(onNavigateTab: _goToTab),
-      const ShopScreen(),
+      ShopScreen(onTryAr: _openArWithShade),
+      ArMakeupScreen(
+        initialColor: _arColor,
+        initialCategory: _arCategory,
+        onGoToShop: () => _goToTab(1),
+        onBackToHome: () => _goToTab(0),
+      ),
       const SolitaireScreen(),
     ];
 

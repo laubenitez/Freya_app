@@ -2,14 +2,18 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/product_hover_card.dart';
 import 'product_detail_screen.dart';
 
 class ShopScreen extends StatefulWidget {
-  const ShopScreen({super.key});
+  final void Function(Color? initialColor, String category)? onTryAr;
+
+  const ShopScreen({
+    super.key,
+    this.onTryAr,
+  });
 
   @override
   State<ShopScreen> createState() => _ShopScreenState();
@@ -201,6 +205,7 @@ class _ShopScreenState extends State<ShopScreen> {
         builder: (_) => ProductDetailScreen(
           product: item,
           onAddToCart: (qty) => _addToCart(item, qty),
+          onTryAr: widget.onTryAr,
         ),
       ),
     );
@@ -317,77 +322,88 @@ class _ShopScreenState extends State<ShopScreen> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                Text(
-                  'Freya',
-                  style: GoogleFonts.grandHotel(
-                    fontSize: 36,
-                    color: crimson,
-                    height: 1.0,
+            SizedBox(
+              height: 42,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  const Text(
+                    'Freya',
+                    style: TextStyle(
+                      fontFamily: 'Grand Hotel',
+                      fontSize: 36,
+                      color: crimson,
+                      height: 1.0,
+                    ),
                   ),
-                ),
-                const Spacer(),
-                MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    onTap: () => setState(() => _cartExpanded = !_cartExpanded),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _cartExpanded ? crimson : Colors.white,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: crimson.withValues(alpha: 0.35)),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x0D000000),
-                            blurRadius: 10,
-                            offset: Offset(0, 4),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: MouseRegion(
+                      cursor: SystemMouseCursors.click,
+                      child: GestureDetector(
+                        onTap: () =>
+                            setState(() => _cartExpanded = !_cartExpanded),
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
                           ),
-                        ],
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.shopping_bag_rounded,
-                            size: 18,
-                            color: _cartExpanded ? Colors.white : crimson,
-                          ),
-                          const SizedBox(width: 6),
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
-                            child: Text(
-                              '$_totalItems',
-                              key: ValueKey(_totalItems),
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                                color: _cartExpanded
-                                    ? Colors.white
-                                    : const Color(0xFF1A1817),
-                              ),
+                          decoration: BoxDecoration(
+                            color: _cartExpanded ? crimson : Colors.white,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: crimson.withValues(alpha: 0.35),
                             ),
+                            boxShadow: const [
+                              BoxShadow(
+                                color: Color(0x0D000000),
+                                blurRadius: 10,
+                                offset: Offset(0, 4),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 2),
-                          Icon(
-                            _cartExpanded
-                                ? Icons.keyboard_arrow_up_rounded
-                                : Icons.keyboard_arrow_down_rounded,
-                            size: 18,
-                            color: _cartExpanded ? Colors.white : crimson,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.shopping_bag_rounded,
+                                size: 18,
+                                color: _cartExpanded ? Colors.white : crimson,
+                              ),
+                              const SizedBox(width: 6),
+                              AnimatedSwitcher(
+                                duration: const Duration(milliseconds: 180),
+                                child: Text(
+                                  '$_totalItems',
+                                  key: ValueKey(_totalItems),
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: _cartExpanded
+                                        ? Colors.white
+                                        : const Color(0xFF1A1817),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              Icon(
+                                _cartExpanded
+                                    ? Icons.keyboard_arrow_up_rounded
+                                    : Icons.keyboard_arrow_down_rounded,
+                                size: 18,
+                                color: _cartExpanded ? Colors.white : crimson,
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
 
             // Carrito desplegable
