@@ -1,7 +1,12 @@
 // lib/screens/shop_screen.dart
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../widgets/product_hover_card.dart';
+import 'product_detail_screen.dart';
 
 class ShopScreen extends StatefulWidget {
   const ShopScreen({super.key});
@@ -11,11 +16,18 @@ class ShopScreen extends StatefulWidget {
 }
 
 class _ShopScreenState extends State<ShopScreen> {
+  static const crimson = Color(0xFF9E1B24);
+  static const _purchasesKey = 'freya_purchases';
+
   static const _categories = ['Todo', 'Rostro', 'Ojos', 'Labios', 'Cuidado'];
   String _selectedCategory = 'Todo';
   String _search = '';
   bool _cartExpanded = false;
   final Map<String, int> _quantities = {};
+
+  final ScrollController _catCtrl = ScrollController();
+  bool _canLeft = false;
+  bool _canRight = true;
 
   static const _products = [
     ProductItem(
@@ -27,6 +39,12 @@ class _ShopScreenState extends State<ShopScreen> {
       rating: 4.8,
       imagePath: 'assets/images/base.png',
       accentTint: Color(0xFFFFF4EE),
+      shades: [
+        ProductShade(name: 'Marfil', color: Color(0xFFF3DCC6)),
+        ProductShade(name: 'Beige', color: Color(0xFFE5BE9C)),
+        ProductShade(name: 'Miel', color: Color(0xFFC99468)),
+        ProductShade(name: 'Canela', color: Color(0xFF9C6644)),
+      ],
     ),
     ProductItem(
       id: 'corrector',
@@ -57,6 +75,11 @@ class _ShopScreenState extends State<ShopScreen> {
       rating: 4.7,
       imagePath: 'assets/images/rubor.png',
       accentTint: Color(0xFFFFECEE),
+      shades: [
+        ProductShade(name: 'Rosa', color: Color(0xFFE58A93)),
+        ProductShade(name: 'Coral', color: Color(0xFFE8795E)),
+        ProductShade(name: 'Vino', color: Color(0xFF9E3A4A)),
+      ],
     ),
     ProductItem(
       id: 'gloss',
@@ -67,6 +90,12 @@ class _ShopScreenState extends State<ShopScreen> {
       rating: 4.8,
       imagePath: 'assets/images/gloss.png',
       accentTint: Color(0xFFFFEEF1),
+      shades: [
+        ProductShade(name: 'Rubí', color: Color(0xFFB5172B)),
+        ProductShade(name: 'Rosa', color: Color(0xFFE48C9A)),
+        ProductShade(name: 'Nude', color: Color(0xFFD9A38D)),
+        ProductShade(name: 'Cristal', color: Color(0xFFF3C9C9)),
+      ],
     ),
     ProductItem(
       id: 'labial',
@@ -77,6 +106,13 @@ class _ShopScreenState extends State<ShopScreen> {
       rating: 4.9,
       imagePath: 'assets/images/labial.png',
       accentTint: Color(0xFFFCE9EC),
+      shades: [
+        ProductShade(name: 'Rojo Reina', color: Color(0xFF9E1B24)),
+        ProductShade(name: 'Rosa Palo', color: Color(0xFFC9707A)),
+        ProductShade(name: 'Vino', color: Color(0xFF6E1428)),
+        ProductShade(name: 'Nude', color: Color(0xFFB87367)),
+        ProductShade(name: 'Fucsia', color: Color(0xFFC2336B)),
+      ],
     ),
     ProductItem(
       id: 'paleta',
@@ -100,8 +136,45 @@ class _ShopScreenState extends State<ShopScreen> {
     ),
   ];
 
-  int get _totalItems =>
-      _quantities.values.fold(0, (sum, qty) => sum + qty);
+  @override
+  void initState() {
+    super.initState();
+    _catCtrl.addListener(_updateArrows);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updateArrows());
+  }
+
+  @override
+  void dispose() {
+    _catCtrl.removeListener(_updateArrows);
+    _catCtrl.dispose();
+    super.dispose();
+  }
+
+  void _updateArrows() {
+    if (!_catCtrl.hasClients) return;
+    final pos = _catCtrl.position;
+    final left = pos.pixels > 2;
+    final right = pos.pixels < pos.maxScrollExtent - 2;
+    if (left != _canLeft || right != _canRight) {
+      setState(() {
+        _canLeft = left;
+        _canRight = right;
+      });
+    }
+  }
+
+  void _scrollCategories(double delta) {
+    if (!_catCtrl.hasClients) return;
+    final target = (_catCtrl.offset + delta)
+        .clamp(0.0, _catCtrl.position.maxScrollExtent);
+    _catCtrl.animateTo(
+      target,
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  int get _totalItems => _quantities.values.fold(0, (sum, qty) => sum + qty);
 
   int get _subtotal {
     int total = 0;
@@ -122,9 +195,20 @@ class _ShopScreenState extends State<ShopScreen> {
     return buf.toString();
   }
 
-  void _addToCart(ProductItem item) {
+  void _openDetail(ProductItem item) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProductDetailScreen(
+          product: item,
+          onAddToCart: (qty) => _addToCart(item, qty),
+        ),
+      ),
+    );
+  }
+
+  void _addToCart(ProductItem item, [int qty = 1]) {
     setState(() {
-      _quantities[item.id] = (_quantities[item.id] ?? 0) + 1;
+      _quantities[item.id] = (_quantities[item.id] ?? 0) + qty;
       _cartExpanded = true;
     });
   }
@@ -141,9 +225,53 @@ class _ShopScreenState extends State<ShopScreen> {
     });
   }
 
+  /// Solo guarda la compra en el dispositivo y vacía el carrito.
+  Future<void> _savePurchase() async {
+    if (_quantities.isEmpty) return;
+
+    final items = _quantities.entries.map((e) {
+      final prod = _products.firstWhere((p) => p.id == e.key);
+      return {
+        'id': prod.id,
+        'name': prod.name,
+        'price': prod.priceValue,
+        'qty': e.value,
+      };
+    }).toList();
+
+    final purchase = {
+      'date': DateTime.now().toIso8601String(),
+      'items': items,
+      'total': _subtotal,
+    };
+
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getStringList(_purchasesKey) ?? <String>[];
+    saved.add(jsonEncode(purchase));
+    await prefs.setStringList(_purchasesKey, saved);
+
+    if (!mounted) return;
+    setState(() {
+      _quantities.clear();
+      _cartExpanded = false;
+    });
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: crimson,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+          content: const Text('Compra guardada'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+  }
+
   List<ProductItem> get _filtered {
     return _products.where((p) {
-      final catOk = _selectedCategory == 'Todo' || p.category == _selectedCategory;
+      final catOk =
+          _selectedCategory == 'Todo' || p.category == _selectedCategory;
       final q = _search.trim().toLowerCase();
       final searchOk = q.isEmpty ||
           p.name.toLowerCase().contains(q) ||
@@ -152,9 +280,36 @@ class _ShopScreenState extends State<ShopScreen> {
     }).toList();
   }
 
+  Widget _arrowButton({
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: enabled ? Colors.white : const Color(0xFFF5EFEB),
+      shape: CircleBorder(
+        side: BorderSide(
+          color: enabled ? crimson.withValues(alpha: 0.5) : const Color(0xFFE6DCD5),
+        ),
+      ),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: enabled ? onTap : null,
+        child: SizedBox(
+          width: 32,
+          height: 32,
+          child: Icon(
+            icon,
+            size: 22,
+            color: enabled ? crimson : const Color(0xFFBDB1AA),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    const crimson = Color(0xFF9E1B24);
     final items = _filtered;
     final cartEntries = _quantities.entries.toList();
 
@@ -167,10 +322,10 @@ class _ShopScreenState extends State<ShopScreen> {
             Row(
               children: [
                 Text(
-                  'Compras Freya',
+                  'Freya',
                   style: GoogleFonts.grandHotel(
-                    fontSize: 38,
-                    color: const Color(0xFF1A1817),
+                    fontSize: 36,
+                    color: crimson,
                     height: 1.0,
                   ),
                 ),
@@ -188,9 +343,7 @@ class _ShopScreenState extends State<ShopScreen> {
                       decoration: BoxDecoration(
                         color: _cartExpanded ? crimson : Colors.white,
                         borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: crimson.withValues(alpha: 0.35),
-                        ),
+                        border: Border.all(color: crimson.withValues(alpha: 0.35)),
                         boxShadow: const [
                           BoxShadow(
                             color: Color(0x0D000000),
@@ -237,21 +390,20 @@ class _ShopScreenState extends State<ShopScreen> {
               ],
             ),
 
-            // Carrito desplegable animado
+            // Carrito desplegable
             AnimatedSize(
               duration: const Duration(milliseconds: 280),
               curve: Curves.easeOutCubic,
               child: !_cartExpanded
-                  ? const SizedBox.shrink()
+                  ? const SizedBox(width: double.infinity)
                   : Container(
+                      width: double.infinity,
                       margin: const EdgeInsets.only(top: 10, bottom: 4),
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
                         color: Colors.white,
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: crimson.withValues(alpha: 0.3),
-                        ),
+                        border: Border.all(color: crimson.withValues(alpha: 0.3)),
                         boxShadow: const [
                           BoxShadow(
                             color: Color(0x149E1B24),
@@ -312,9 +464,7 @@ class _ShopScreenState extends State<ShopScreen> {
                                 ),
                                 const Divider(height: 14),
                                 ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxHeight: 132,
-                                  ),
+                                  constraints: const BoxConstraints(maxHeight: 132),
                                   child: ListView.separated(
                                     shrinkWrap: true,
                                     itemCount: cartEntries.length,
@@ -328,19 +478,17 @@ class _ShopScreenState extends State<ShopScreen> {
                                       return Row(
                                         children: [
                                           ClipRRect(
-                                            borderRadius:
-                                                BorderRadius.circular(8),
-                                            child: Image.asset(
-                                              prod.imagePath,
+                                            borderRadius: BorderRadius.circular(8),
+                                            child: Container(
                                               width: 36,
                                               height: 36,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, _, _) =>
-                                                  Container(
-                                                width: 36,
-                                                height: 36,
-                                                color: const Color(0xFFFCEEEF),
-                                                child: const Icon(
+                                              color: prod.accentTint,
+                                              padding: const EdgeInsets.all(3),
+                                              child: Image.asset(
+                                                prod.imagePath,
+                                                fit: BoxFit.contain,
+                                                errorBuilder: (_, _, _) =>
+                                                    const Icon(
                                                   Icons.spa,
                                                   size: 16,
                                                   color: crimson,
@@ -357,8 +505,7 @@ class _ShopScreenState extends State<ShopScreen> {
                                                 Text(
                                                   prod.name,
                                                   maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
+                                                  overflow: TextOverflow.ellipsis,
                                                   style: const TextStyle(
                                                     fontSize: 12.5,
                                                     fontWeight: FontWeight.w700,
@@ -376,10 +523,8 @@ class _ShopScreenState extends State<ShopScreen> {
                                             ),
                                           ),
                                           IconButton(
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            onPressed: () =>
-                                                _changeQty(prod.id, -1),
+                                            visualDensity: VisualDensity.compact,
+                                            onPressed: () => _changeQty(prod.id, -1),
                                             icon: const Icon(
                                               Icons.remove_circle_outline,
                                               size: 18,
@@ -393,10 +538,8 @@ class _ShopScreenState extends State<ShopScreen> {
                                             ),
                                           ),
                                           IconButton(
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                            onPressed: () =>
-                                                _changeQty(prod.id, 1),
+                                            visualDensity: VisualDensity.compact,
+                                            onPressed: () => _changeQty(prod.id, 1),
                                             icon: const Icon(
                                               Icons.add_circle_outline,
                                               size: 18,
@@ -410,8 +553,7 @@ class _ShopScreenState extends State<ShopScreen> {
                                 ),
                                 const Divider(height: 14),
                                 Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
                                     const Text(
                                       'Subtotal',
@@ -429,6 +571,28 @@ class _ShopScreenState extends State<ShopScreen> {
                                       ),
                                     ),
                                   ],
+                                ),
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: FilledButton.icon(
+                                    onPressed: _savePurchase,
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: crimson,
+                                      padding: const EdgeInsets.symmetric(vertical: 13),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(16),
+                                      ),
+                                    ),
+                                    icon: const Icon(Icons.check_rounded, size: 18),
+                                    label: const Text(
+                                      'Comprar',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
@@ -455,55 +619,88 @@ class _ShopScreenState extends State<ShopScreen> {
               ),
             ),
             const SizedBox(height: 10),
-            SizedBox(
-              height: 36,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: _categories.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final cat = _categories[index];
-                  final selected = _selectedCategory == cat;
-                  return ChoiceChip(
-                    label: Text(cat),
-                    selected: selected,
-                    selectedColor: crimson,
-                    backgroundColor: Colors.white,
-                    labelStyle: TextStyle(
-                      color: selected ? Colors.white : const Color(0xFF4A423E),
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
+
+            // Categorías con flechas siempre visibles
+            Row(
+              children: [
+                _arrowButton(
+                  icon: Icons.chevron_left_rounded,
+                  enabled: _canLeft,
+                  onTap: () => _scrollCategories(-140),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: SizedBox(
+                    height: 38,
+                    child: ListView.separated(
+                      controller: _catCtrl,
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _categories.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final cat = _categories[index];
+                        final selected = _selectedCategory == cat;
+                        return ChoiceChip(
+                          label: Text(cat),
+                          selected: selected,
+                          showCheckmark: false,
+                          selectedColor: crimson,
+                          backgroundColor: Colors.white,
+                          labelStyle: TextStyle(
+                            color: selected ? Colors.white : const Color(0xFF4A423E),
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(20),
+                            side: BorderSide(
+                              color: selected ? crimson : const Color(0xFFEDE4DC),
+                            ),
+                          ),
+                          onSelected: (_) =>
+                              setState(() => _selectedCategory = cat),
+                        );
+                      },
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                      side: BorderSide(
-                        color: selected ? crimson : const Color(0xFFEDE4DC),
-                      ),
-                    ),
-                    onSelected: (_) => setState(() => _selectedCategory = cat),
-                  );
-                },
-              ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                _arrowButton(
+                  icon: Icons.chevron_right_rounded,
+                  enabled: _canRight,
+                  onTap: () => _scrollCategories(140),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             Expanded(
-              child: GridView.builder(
-                physics: const BouncingScrollPhysics(),
-                itemCount: items.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 14,
-                  crossAxisSpacing: 14,
-                  childAspectRatio: 0.66,
-                ),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  return ProductHoverCard(
-                    product: item,
-                    onAddToCart: () => _addToCart(item),
-                  );
-                },
-              ),
+              child: items.isEmpty
+                  ? const Center(
+                      child: Text(
+                        'No encontramos productos con esa búsqueda.',
+                        style: TextStyle(color: Color(0xFF6F6560), fontSize: 13),
+                      ),
+                    )
+                  : GridView.builder(
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.only(bottom: 8),
+                      itemCount: items.length,
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        mainAxisSpacing: 14,
+                        crossAxisSpacing: 14,
+                        childAspectRatio: 0.72,
+                      ),
+                      itemBuilder: (context, index) {
+                        final item = items[index];
+                        return ProductHoverCard(
+                          product: item,
+                          onTap: () => _openDetail(item),
+                          onAddToCart: () => _addToCart(item),
+                        );
+                      },
+                    ),
             ),
           ],
         ),
