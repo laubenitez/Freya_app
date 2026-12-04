@@ -1,8 +1,8 @@
 // lib/screens/ar_makeup_screen.dart
-import 'dart:io';
 import 'dart:math';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:image_picker/image_picker.dart';
@@ -48,12 +48,13 @@ class ArMakeupScreen extends StatefulWidget {
 
 class _ArMakeupScreenState extends State<ArMakeupScreen> {
   static const crimson = Color(0xFF9E1B24);
-  static const crimsonDark = Color(0xFF7B1219);
   static const ink = Color(0xFF1A1817);
   static const cream = Color(0xFFFFF4F1);
   static const blushTint = Color(0xFFFCE6E8);
   static const bgWarm = Color(0xFFFBF8F5);
   static const borderSoft = Color(0xFFEDE4DC);
+  static const roseBorder = Color(0xFFE5B8BC);
+  static const textSoft = Color(0xFF5D534E);
 
   final ImagePicker _picker = ImagePicker();
   late final FaceDetector _faceDetector;
@@ -68,8 +69,8 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
   final double _lipIntensity = 0.45;
   final double _blushIntensity = 0.52;
 
-  late final List<FreyaTryProduct> _products = [
-    const FreyaTryProduct(
+  final List<FreyaTryProduct> _products = const [
+    FreyaTryProduct(
       title: 'Velvet Queen Gloss Stick',
       category: 'Labial',
       imageAsset: 'assets/images/labial.png',
@@ -82,7 +83,7 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
         FreyaShadeOption(name: 'Ciruela Oscuro', color: Color(0xFF4A0E16)),
       ],
     ),
-    const FreyaTryProduct(
+    FreyaTryProduct(
       title: 'Rouge Royale Cheek Tint',
       category: 'Rubor',
       imageAsset: 'assets/images/rubor.png',
@@ -99,9 +100,15 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
 
   FreyaShadeOption get _currentShade {
     final list = _currentProduct.shades;
-    final idx = _shadeIndex.clamp(0, list.length - 1);
-    return list[idx];
+    return list[_shadeIndex.clamp(0, list.length - 1)];
   }
+
+  bool get _isBlushProduct =>
+      _currentProduct.category.toLowerCase().contains('rubor');
+
+  // ---------------------------------------------------------------------------
+  // Ciclo de vida
+  // ---------------------------------------------------------------------------
 
   @override
   void initState() {
@@ -124,6 +131,12 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
     }
   }
 
+  @override
+  void dispose() {
+    _faceDetector.close();
+    super.dispose();
+  }
+
   void _syncFromProps(Color? color, String? category) {
     if (color == null) return;
     final cat = (category ?? '').toLowerCase();
@@ -140,13 +153,16 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
     });
   }
 
-  @override
-  void dispose() {
-    _faceDetector.close();
-    super.dispose();
-  }
+  // ---------------------------------------------------------------------------
+  // Foto y detección
+  // ---------------------------------------------------------------------------
 
   Future<void> _pickPhoto(ImageSource source) async {
+    if (kIsWeb) {
+      _showError('El probador AR solo funciona en la app móvil (Android/iOS).');
+      return;
+    }
+
     final picked = await _picker.pickImage(
       source: source,
       maxWidth: 1400,
@@ -160,47 +176,130 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
       _compareMode = false;
     });
 
+    // 1) Cargar la imagen
+    ui.Image? decoded;
     try {
-      final bytes = await File(picked.path).readAsBytes();
+      final bytes = await picked.readAsBytes();
       final codec = await ui.instantiateImageCodec(bytes);
-      final frame = await codec.getNextFrame();
-
-      final inputImage = InputImage.fromFilePath(picked.path);
-      final faces = await _faceDetector.processImage(inputImage);
-
-      if (!mounted) return;
-      setState(() {
-        _image = frame.image;
-        _face = faces.isNotEmpty ? faces.first : null;
-        _isLoading = false;
-      });
-
-      if (faces.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            behavior: SnackBarBehavior.floating,
-            backgroundColor: crimson,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            content: const Text(
-              'No detectamos un rostro claro. Intenta con otra foto.',
-            ),
-          ),
-        );
-      }
+      decoded = (await codec.getNextFrame()).image;
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          behavior: SnackBarBehavior.floating,
-          backgroundColor: crimson,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          content: Text('Error al cargar la foto: $e'),
-        ),
-      );
+      _showError('No pudimos abrir la foto. Intenta con otra.');
+      return;
     }
+
+    // 2) Detectar rostro (si falla, igual se muestra la foto con el aviso)
+    List<Face> faces = [];
+    try {
+      faces = await _faceDetector
+          .processImage(InputImage.fromFilePath(picked.path));
+    } catch (e) {
+      debugPrint('Face detection error: $e');
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _image = decoded;
+      _face = faces.isNotEmpty ? faces.first : null;
+      _isLoading = false;
+    });
   }
+
+  void _removePhoto() {
+    setState(() {
+      _image = null;
+      _face = null;
+      _compareMode = false;
+    });
+  }
+
+  void _showError(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: crimson,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        content: Text(msg),
+      ),
+    );
+  }
+
+  void _showPhotoSourceSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (sheetContext) {
+        Widget option(IconData icon, String label, VoidCallback action,
+            {Color color = crimson}) {
+          return ListTile(
+            leading: Icon(icon, color: color),
+            title: Text(label),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            onTap: () {
+              Navigator.of(sheetContext).pop();
+              action();
+            },
+          );
+        }
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: borderSoft,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'Cambiar foto',
+                  style: TextStyle(
+                    fontFamily: 'Grand Hotel',
+                    fontSize: 32,
+                    color: crimson,
+                    height: 1.0,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                option(
+                  Icons.photo_library_rounded,
+                  'Elegir de la galería',
+                  () => _pickPhoto(ImageSource.gallery),
+                ),
+                option(
+                  Icons.camera_alt_rounded,
+                  'Tomar una selfie',
+                  () => _pickPhoto(ImageSource.camera),
+                ),
+                option(
+                  Icons.delete_outline_rounded,
+                  'Quitar foto',
+                  _removePhoto,
+                  color: const Color(0xFF8A7F78),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Producto y tonos
+  // ---------------------------------------------------------------------------
 
   void _cycleProduct() {
     setState(() {
@@ -209,35 +308,21 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
     });
   }
 
-  Color _effectiveLipColor() {
-    if (_compareMode) return Colors.transparent;
-    if (_currentProduct.category.toLowerCase().contains('rubor')) {
-      return _products[0].shades.first.color;
-    }
-    return _currentShade.color;
-  }
+  Color get _lipColor =>
+      _isBlushProduct ? _products[0].shades.first.color : _currentShade.color;
 
-  double _effectiveLipOpacity() {
-    if (_compareMode) return 0.0;
-    return _currentProduct.category.toLowerCase().contains('rubor')
-        ? 0.0
-        : _lipIntensity;
-  }
+  double get _lipOpacity =>
+      _compareMode || _isBlushProduct ? 0.0 : _lipIntensity;
 
-  Color _effectiveBlushColor() {
-    if (_compareMode) return Colors.transparent;
-    if (_currentProduct.category.toLowerCase().contains('rubor')) {
-      return _currentShade.color;
-    }
-    return _products[1].shades.first.color;
-  }
+  Color get _blushColor =>
+      _isBlushProduct ? _currentShade.color : _products[1].shades.first.color;
 
-  double _effectiveBlushOpacity() {
-    if (_compareMode) return 0.0;
-    return _currentProduct.category.toLowerCase().contains('rubor')
-        ? _blushIntensity
-        : 0.0;
-  }
+  double get _blushOpacity =>
+      _compareMode || !_isBlushProduct ? 0.0 : _blushIntensity;
+
+  // ---------------------------------------------------------------------------
+  // Interfaz
+  // ---------------------------------------------------------------------------
 
   @override
   Widget build(BuildContext context) {
@@ -264,7 +349,31 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
     );
   }
 
+  Widget _circleButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    Color background = Colors.white,
+    Color border = borderSoft,
+    double iconSize = 18,
+  }) {
+    return Material(
+      color: background,
+      shape: CircleBorder(side: BorderSide(color: border)),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 38,
+          height: 38,
+          child: Icon(icon, size: iconSize, color: crimson),
+        ),
+      ),
+    );
+  }
+
   Widget _topBar() {
+    final canCompare = _image != null && _face != null;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
       child: SizedBox(
@@ -274,23 +383,10 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
           children: [
             Align(
               alignment: Alignment.centerLeft,
-              child: Material(
-                color: Colors.white,
-                shape: const CircleBorder(side: BorderSide(color: borderSoft)),
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: widget.onBackToHome ??
-                      () => _pickPhoto(ImageSource.gallery),
-                  child: const SizedBox(
-                    width: 38,
-                    height: 38,
-                    child: Icon(
-                      Icons.arrow_back_ios_new_rounded,
-                      size: 18,
-                      color: crimson,
-                    ),
-                  ),
-                ),
+              child: _circleButton(
+                icon: Icons.arrow_back_ios_new_rounded,
+                onTap: widget.onBackToHome ??
+                    () => Navigator.of(context).maybePop(),
               ),
             ),
             const Text(
@@ -304,7 +400,7 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
             ),
             Align(
               alignment: Alignment.centerRight,
-              child: _image != null
+              child: canCompare
                   ? OutlinedButton(
                       onPressed: () =>
                           setState(() => _compareMode = !_compareMode),
@@ -312,8 +408,7 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
                         foregroundColor: _compareMode ? Colors.white : crimson,
                         backgroundColor: _compareMode ? crimson : Colors.white,
                         side: BorderSide(
-                          color:
-                              _compareMode ? crimson : const Color(0xFFE5B8BC),
+                          color: _compareMode ? crimson : roseBorder,
                         ),
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -333,24 +428,12 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
                         ),
                       ),
                     )
-                  : Material(
-                      color: cream,
-                      shape: const CircleBorder(
-                        side: BorderSide(color: Color(0xFFE5B8BC)),
-                      ),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () => _pickPhoto(ImageSource.camera),
-                        child: const SizedBox(
-                          width: 38,
-                          height: 38,
-                          child: Icon(
-                            Icons.camera_alt_outlined,
-                            size: 20,
-                            color: crimson,
-                          ),
-                        ),
-                      ),
+                  : _circleButton(
+                      icon: Icons.camera_alt_outlined,
+                      iconSize: 20,
+                      background: cream,
+                      border: roseBorder,
+                      onTap: () => _pickPhoto(ImageSource.camera),
                     ),
             ),
           ],
@@ -366,155 +449,244 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
         children: [
           CircularProgressIndicator(color: crimson),
           SizedBox(height: 12),
-          Text(
-            'Detectando rasgos...',
-            style: TextStyle(color: Color(0xFF5D534E)),
-          ),
+          Text('Detectando rasgos...', style: TextStyle(color: textSoft)),
         ],
       );
     }
 
-    if (_image == null) {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [cream, blushTint, Color(0xFFF8EFEA)],
-          ),
-          borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: const Color(0xFFEBD4CE)),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x149E1B24),
-              blurRadius: 20,
-              offset: Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 68,
-              height: 68,
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.85),
-                shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFFE5B8BC)),
-              ),
-              child: const Icon(
-                Icons.face_retouching_natural_rounded,
-                size: 36,
-                color: crimson,
-              ),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Sube tu foto',
-              style: TextStyle(
-                fontFamily: 'Grand Hotel',
-                fontSize: 36,
-                color: ink,
-                height: 1.0,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Elige una foto de tu galería o toma una selfie para probar '
-              'tonos de labial y rubor al instante.',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 13.5,
-                color: Color(0xFF5D534E),
-                height: 1.45,
-              ),
-            ),
-            const SizedBox(height: 18),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              alignment: WrapAlignment.center,
-              children: [
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: crimson,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(22),
-                    ),
-                  ),
-                  onPressed: () => _pickPhoto(ImageSource.gallery),
-                  icon: const Icon(Icons.photo_library_rounded, size: 18),
-                  label: const Text(
-                    'Galería',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: crimson,
-                    side: const BorderSide(color: Color(0xFFE5B8BC), width: 1.3),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 12,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(22),
-                    ),
-                  ),
-                  onPressed: () => _pickPhoto(ImageSource.camera),
-                  icon: const Icon(Icons.camera_alt_rounded, size: 18),
-                  label: const Text(
-                    'Cámara',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
+    if (_image == null) return _emptyState();
+
+    return Stack(
+      children: [
+        GestureDetector(
+          // Mantener presionado para comparar (solo si hay rostro)
+          onLongPressStart:
+              _face == null ? null : (_) => setState(() => _compareMode = true),
+          onLongPressEnd: _face == null
+              ? null
+              : (_) => setState(() => _compareMode = false),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(color: borderSoft, width: 1.4),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x184A0E16),
+                  blurRadius: 18,
+                  offset: Offset(0, 8),
                 ),
               ],
             ),
-          ],
-        ),
-      );
-    }
-
-    return GestureDetector(
-      onLongPressStart: (_) => setState(() => _compareMode = true),
-      onLongPressEnd: (_) => setState(() => _compareMode = false),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: borderSoft, width: 1.4),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x184A0E16),
-              blurRadius: 18,
-              offset: Offset(0, 8),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(25),
-          child: AspectRatio(
-            aspectRatio: _image!.width / _image!.height,
-            child: CustomPaint(
-              painter: _FreyaTryOnPainter(
-                image: _image!,
-                face: _face,
-                lipColor: _effectiveLipColor(),
-                lipOpacity: _effectiveLipOpacity(),
-                blushColor: _effectiveBlushColor(),
-                blushOpacity: _effectiveBlushOpacity(),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(25),
+              child: AspectRatio(
+                aspectRatio: _image!.width / _image!.height,
+                child: CustomPaint(
+                  painter: _FreyaTryOnPainter(
+                    image: _image!,
+                    face: _face,
+                    lipColor: _lipColor,
+                    lipOpacity: _lipOpacity,
+                    blushColor: _blushColor,
+                    blushOpacity: _blushOpacity,
+                  ),
+                ),
               ),
             ),
           ),
         ),
+        Positioned(top: 12, right: 12, child: _changePhotoChip()),
+        if (_face == null)
+          Positioned(left: 12, right: 12, bottom: 12, child: _noFaceBanner()),
+      ],
+    );
+  }
+
+  Widget _emptyState() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [cream, blushTint, Color(0xFFF8EFEA)],
+        ),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: const Color(0xFFEBD4CE)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x149E1B24),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 68,
+            height: 68,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.85),
+              shape: BoxShape.circle,
+              border: Border.all(color: roseBorder),
+            ),
+            child: const Icon(
+              Icons.face_retouching_natural_rounded,
+              size: 36,
+              color: crimson,
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Sube tu foto',
+            style: TextStyle(
+              fontFamily: 'Grand Hotel',
+              fontSize: 36,
+              color: ink,
+              height: 1.0,
+            ),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Elige una foto de tu galería o toma una selfie para probar '
+            'tonos de labial y rubor al instante.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13.5, color: textSoft, height: 1.45),
+          ),
+          const SizedBox(height: 18),
+          _sourceButtons(),
+        ],
+      ),
+    );
+  }
+
+  /// Botones Galería / Cámara reutilizados en el estado vacío y en el aviso.
+  Widget _sourceButtons({bool compact = false}) {
+    final padding = compact
+        ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
+        : const EdgeInsets.symmetric(horizontal: 18, vertical: 12);
+    final radius = BorderRadius.circular(compact ? 18 : 22);
+    const label = TextStyle(fontWeight: FontWeight.w700);
+
+    final gallery = FilledButton.icon(
+      style: FilledButton.styleFrom(
+        backgroundColor: crimson,
+        foregroundColor: Colors.white,
+        padding: padding,
+        shape: RoundedRectangleBorder(borderRadius: radius),
+      ),
+      onPressed: () => _pickPhoto(ImageSource.gallery),
+      icon: Icon(Icons.photo_library_rounded, size: compact ? 16 : 18),
+      label: const Text('Galería', style: label),
+    );
+
+    final camera = OutlinedButton.icon(
+      style: OutlinedButton.styleFrom(
+        backgroundColor: Colors.white,
+        foregroundColor: crimson,
+        side: const BorderSide(color: roseBorder, width: 1.3),
+        padding: padding,
+        shape: RoundedRectangleBorder(borderRadius: radius),
+      ),
+      onPressed: () => _pickPhoto(ImageSource.camera),
+      icon: Icon(Icons.camera_alt_rounded, size: compact ? 16 : 18),
+      label: const Text('Cámara', style: label),
+    );
+
+    if (compact) {
+      return Row(
+        children: [
+          Expanded(child: gallery),
+          const SizedBox(width: 8),
+          Expanded(child: camera),
+        ],
+      );
+    }
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      alignment: WrapAlignment.center,
+      children: [gallery, camera],
+    );
+  }
+
+  Widget _changePhotoChip() {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.92),
+      shape: const StadiumBorder(side: BorderSide(color: borderSoft)),
+      elevation: 2,
+      shadowColor: const Color(0x334A0E16),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: _showPhotoSourceSheet,
+        child: const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.autorenew_rounded, size: 16, color: crimson),
+              SizedBox(width: 6),
+              Text(
+                'Cambiar foto',
+                style: TextStyle(
+                  color: crimson,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _noFaceBanner() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.95),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: roseBorder),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x224A0E16),
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.face_retouching_off_rounded, color: crimson, size: 22),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'No detectamos tus rasgos',
+                  style: TextStyle(
+                    color: ink,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Usa una foto de frente, con buena luz, sin filtros y con el '
+            'rostro completo a la vista.',
+            style: TextStyle(color: textSoft, fontSize: 12.5, height: 1.35),
+          ),
+          const SizedBox(height: 10),
+          _sourceButtons(compact: true),
+        ],
       ),
     );
   }
@@ -532,7 +704,6 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
         separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (context, i) {
           final isSelected = i == activeIdx;
-          final shade = shades[i];
           return GestureDetector(
             onTap: () => setState(() => _shadeIndex = i),
             child: AnimatedContainer(
@@ -549,7 +720,7 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
               ),
               child: Container(
                 decoration: BoxDecoration(
-                  color: shade.color,
+                  color: shades[i].color,
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.white, width: 1.5),
                   boxShadow: const [
@@ -648,7 +819,7 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
                   style: OutlinedButton.styleFrom(
                     backgroundColor: cream,
                     foregroundColor: crimson,
-                    side: const BorderSide(color: Color(0xFFE5B8BC)),
+                    side: const BorderSide(color: roseBorder),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 10,
@@ -691,6 +862,10 @@ class _ArMakeupScreenState extends State<ArMakeupScreen> {
   }
 }
 
+// -----------------------------------------------------------------------------
+// Pintor: dibuja la foto y aplica labial / rubor sobre los contornos del rostro
+// -----------------------------------------------------------------------------
+
 class _FreyaTryOnPainter extends CustomPainter {
   final ui.Image image;
   final Face? face;
@@ -717,51 +892,27 @@ class _FreyaTryOnPainter extends CustomPainter {
       fit: BoxFit.fill,
     );
 
-    if (face == null) return;
+    final f = face;
+    if (f == null) return;
 
     final scaleX = size.width / image.width;
     final scaleY = size.height / image.height;
     Offset mapPoint(Point<int> p) => Offset(p.x * scaleX, p.y * scaleY);
 
-    final faceWidth = face!.boundingBox.width * scaleX;
+    final faceWidth = f.boundingBox.width * scaleX;
 
     if (blushOpacity > 0) {
-      final leftCheek = face!.contours[FaceContourType.leftCheek]?.points;
-      final rightCheek = face!.contours[FaceContourType.rightCheek]?.points;
-
-      Offset? avgPoint(List<Point<int>>? pts) {
-        if (pts == null || pts.isEmpty) return null;
-        double sumX = 0;
-        double sumY = 0;
-        for (final p in pts) {
-          sumX += p.x * scaleX;
-          sumY += p.y * scaleY;
-        }
-        return Offset(sumX / pts.length, sumY / pts.length);
-      }
-
       final blushPaint = Paint()
         ..color = blushColor.withValues(alpha: blushOpacity.clamp(0.0, 0.75))
         ..blendMode = BlendMode.srcOver
         ..maskFilter = MaskFilter.blur(BlurStyle.normal, faceWidth * 0.11);
 
-      final leftCenter = avgPoint(leftCheek);
-      if (leftCenter != null) {
+      for (final type in [FaceContourType.leftCheek, FaceContourType.rightCheek]) {
+        final center = _averagePoint(f.contours[type]?.points, mapPoint);
+        if (center == null) continue;
         canvas.drawOval(
           Rect.fromCenter(
-            center: Offset(leftCenter.dx, leftCenter.dy - faceWidth * 0.03),
-            width: faceWidth * 0.28,
-            height: faceWidth * 0.18,
-          ),
-          blushPaint,
-        );
-      }
-
-      final rightCenter = avgPoint(rightCheek);
-      if (rightCenter != null) {
-        canvas.drawOval(
-          Rect.fromCenter(
-            center: Offset(rightCenter.dx, rightCenter.dy - faceWidth * 0.03),
+            center: Offset(center.dx, center.dy - faceWidth * 0.03),
             width: faceWidth * 0.28,
             height: faceWidth * 0.18,
           ),
@@ -778,20 +929,31 @@ class _FreyaTryOnPainter extends CustomPainter {
 
       _drawLipSegment(
         canvas,
-        face!.contours[FaceContourType.upperLipTop]?.points,
-        face!.contours[FaceContourType.upperLipBottom]?.points,
+        f.contours[FaceContourType.upperLipTop]?.points,
+        f.contours[FaceContourType.upperLipBottom]?.points,
         mapPoint,
         lipPaint,
       );
-
       _drawLipSegment(
         canvas,
-        face!.contours[FaceContourType.lowerLipTop]?.points,
-        face!.contours[FaceContourType.lowerLipBottom]?.points,
+        f.contours[FaceContourType.lowerLipTop]?.points,
+        f.contours[FaceContourType.lowerLipBottom]?.points,
         mapPoint,
         lipPaint,
       );
     }
+  }
+
+  Offset? _averagePoint(
+    List<Point<int>>? pts,
+    Offset Function(Point<int>) mapPoint,
+  ) {
+    if (pts == null || pts.isEmpty) return null;
+    var sum = Offset.zero;
+    for (final p in pts) {
+      sum += mapPoint(p);
+    }
+    return sum / pts.length.toDouble();
   }
 
   void _drawLipSegment(
@@ -803,17 +965,16 @@ class _FreyaTryOnPainter extends CustomPainter {
   ) {
     if (top == null || bottom == null || top.isEmpty || bottom.isEmpty) return;
 
-    final path = Path();
     final start = mapPoint(top.first);
-    path.moveTo(start.dx, start.dy);
+    final path = Path()..moveTo(start.dx, start.dy);
 
     for (final pt in top.skip(1)) {
-      final mapped = mapPoint(pt);
-      path.lineTo(mapped.dx, mapped.dy);
+      final m = mapPoint(pt);
+      path.lineTo(m.dx, m.dy);
     }
     for (final pt in bottom.reversed) {
-      final mapped = mapPoint(pt);
-      path.lineTo(mapped.dx, mapped.dy);
+      final m = mapPoint(pt);
+      path.lineTo(m.dx, m.dy);
     }
     path.close();
 
@@ -821,12 +982,12 @@ class _FreyaTryOnPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _FreyaTryOnPainter oldDelegate) {
-    return oldDelegate.image != image ||
-        oldDelegate.face != face ||
-        oldDelegate.lipColor != lipColor ||
-        oldDelegate.lipOpacity != lipOpacity ||
-        oldDelegate.blushColor != blushColor ||
-        oldDelegate.blushOpacity != blushOpacity;
+  bool shouldRepaint(covariant _FreyaTryOnPainter old) {
+    return old.image != image ||
+        old.face != face ||
+        old.lipColor != lipColor ||
+        old.lipOpacity != lipOpacity ||
+        old.blushColor != blushColor ||
+        old.blushOpacity != blushOpacity;
   }
 }

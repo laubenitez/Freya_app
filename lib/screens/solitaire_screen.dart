@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:math';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../widgets/freya_card_back.dart';
 
 enum Suit { hearts, diamonds, clubs, spades }
@@ -47,6 +46,7 @@ class _GameSnapshot {
   final List<FreyaCard> stock;
   final List<FreyaCard> waste;
   final int moves;
+  final int score;
   final int secondsElapsed;
 
   _GameSnapshot({
@@ -55,21 +55,29 @@ class _GameSnapshot {
     required this.stock,
     required this.waste,
     required this.moves,
+    required this.score,
     required this.secondsElapsed,
   });
 }
 
 /// Información de la carta (o pila de cartas) que se está moviendo.
+/// - fromCol != null        → viene de una columna
+/// - fromFoundation != null → viene de una base (arriba a la derecha)
+/// - ambos null             → viene del descarte
 class _DragData {
-  final int? fromCol; // null = viene del descarte
+  final int? fromCol;
+  final int? fromFoundation;
   final int cardIdx;
   final FreyaCard card;
 
   const _DragData({
-    required this.fromCol,
+    this.fromCol,
+    this.fromFoundation,
     required this.cardIdx,
     required this.card,
   });
+
+  bool get fromWaste => fromCol == null && fromFoundation == null;
 }
 
 class SolitaireScreen extends StatefulWidget {
@@ -80,6 +88,15 @@ class SolitaireScreen extends StatefulWidget {
 }
 
 class _SolitaireScreenState extends State<SolitaireScreen> {
+  // ---------------------------------------------------------------------------
+  // Puntaje (ajusta estos valores a tu gusto)
+  // ---------------------------------------------------------------------------
+  static const _ptsWasteToTableau = 5;
+  static const _ptsToFoundation = 10;
+  static const _ptsRevealCard = 5;
+  static const _ptsFoundationToTableau = -15;
+  static const _ptsRecycleStock = -20;
+
   List<List<FreyaCard>> _tableau = List.generate(7, (_) => []);
   List<List<FreyaCard>> _foundations = List.generate(4, (_) => []);
   List<FreyaCard> _stock = [];
@@ -90,11 +107,14 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
   Timer? _autoTimer;
   int _secondsElapsed = 0;
   int _moves = 0;
+  int _score = 0;
   (int col, int cardIdx)? _selectedTableau;
   bool _wasteSelected = false;
+  int? _selectedFoundation;
   _DragData? _dragging;
   bool _autoCompleting = false;
   bool _won = false;
+  bool _noMovesShown = false;
 
   bool get _locked => _autoCompleting || _won;
 
@@ -119,6 +139,14 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
     final mins = (_secondsElapsed ~/ 60).toString().padLeft(2, '0');
     final secs = (_secondsElapsed % 60).toString().padLeft(2, '0');
     return '$mins:$secs';
+  }
+
+  void _addScore(int delta) => _score = max(0, _score + delta);
+
+  void _clearSelection() {
+    _selectedTableau = null;
+    _wasteSelected = false;
+    _selectedFoundation = null;
   }
 
   void _newGame() {
@@ -149,12 +177,13 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
       _waste = [];
       _history.clear();
       _moves = 0;
+      _score = 0;
       _secondsElapsed = 0;
-      _selectedTableau = null;
-      _wasteSelected = false;
+      _clearSelection();
       _dragging = null;
       _autoCompleting = false;
       _won = false;
+      _noMovesShown = false;
     });
   }
 
@@ -169,6 +198,7 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
         stock: _stock.map((c) => c.copy()).toList(),
         waste: _waste.map((c) => c.copy()).toList(),
         moves: _moves,
+        score: _score,
         secondsElapsed: _secondsElapsed,
       ),
     );
@@ -183,10 +213,11 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
       _stock = snap.stock;
       _waste = snap.waste;
       _moves = snap.moves;
+      _score = snap.score;
       _secondsElapsed = snap.secondsElapsed;
-      _selectedTableau = null;
-      _wasteSelected = false;
+      _clearSelection();
       _dragging = null;
+      _noMovesShown = false; // si vuelve a quedarse sin jugadas, avisa otra vez
     });
   }
 
@@ -194,14 +225,14 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
     if (_locked || (_stock.isEmpty && _waste.isEmpty)) return;
     _pushSnapshot();
     setState(() {
-      _selectedTableau = null;
-      _wasteSelected = false;
+      _clearSelection();
       if (_stock.isNotEmpty) {
         final card = _stock.removeLast()..faceUp = true;
         _waste.add(card);
       } else {
         _stock = _waste.reversed.map((c) => c..faceUp = false).toList();
         _waste.clear();
+        _addScore(_ptsRecycleStock);
       }
       _moves++;
     });
@@ -222,12 +253,18 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
     return top.suit == moving.suit && moving.rank == top.rank + 1;
   }
 
+  bool _fitsAnyFoundation(FreyaCard card) =>
+      _foundations.any((f) => _canPlaceOnFoundation(card, f));
+
   // ---------------------------------------------------------------------------
   // Movimientos (los usan tanto el toque como el arrastre)
   // ---------------------------------------------------------------------------
 
-  List<FreyaCard> _sourceOf(_DragData data) =>
-      data.fromCol == null ? _waste : _tableau[data.fromCol!];
+  List<FreyaCard> _sourceOf(_DragData data) {
+    if (data.fromFoundation != null) return _foundations[data.fromFoundation!];
+    if (data.fromCol != null) return _tableau[data.fromCol!];
+    return _waste;
+  }
 
   bool _canMove(_DragData data, {int? toCol, int? toFoundation}) {
     if (_locked) return false;
@@ -239,10 +276,18 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
         !data.card.faceUp) {
       return false;
     }
+    final isTop = data.cardIdx == source.length - 1;
+
     if (toFoundation != null) {
-      return data.cardIdx == source.length - 1 &&
+      // De una base a otra base no tiene sentido.
+      return data.fromFoundation == null &&
+          isTop &&
           _canPlaceOnFoundation(data.card, _foundations[toFoundation]);
     }
+
+    // Desde una base solo se baja la carta de encima.
+    if (data.fromFoundation != null && !isTop) return false;
+
     return data.fromCol != toCol &&
         _canPlaceOnTableau(data.card, _tableau[toCol!]);
   }
@@ -259,11 +304,23 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
           : _tableau[toCol!];
       target.addAll(source.sublist(data.cardIdx));
       source.removeRange(data.cardIdx, source.length);
-      if (data.fromCol != null && source.isNotEmpty) {
-        source.last.faceUp = true;
+
+      // Puntos según el tipo de jugada
+      if (toFoundation != null) {
+        _addScore(_ptsToFoundation);
+      } else if (data.fromWaste) {
+        _addScore(_ptsWasteToTableau);
+      } else if (data.fromFoundation != null) {
+        _addScore(_ptsFoundationToTableau);
       }
-      _selectedTableau = null;
-      _wasteSelected = false;
+
+      // Voltear la carta que queda descubierta en la columna
+      if (data.fromCol != null && source.isNotEmpty && !source.last.faceUp) {
+        source.last.faceUp = true;
+        _addScore(_ptsRevealCard);
+      }
+
+      _clearSelection();
       _dragging = null;
       _moves++;
     });
@@ -273,11 +330,18 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
 
   _DragData? get _currentSelection {
     if (_wasteSelected && _waste.isNotEmpty) {
-      return _DragData(
-        fromCol: null,
-        cardIdx: _waste.length - 1,
-        card: _waste.last,
-      );
+      return _DragData(cardIdx: _waste.length - 1, card: _waste.last);
+    }
+    if (_selectedFoundation != null) {
+      final f = _selectedFoundation!;
+      final pile = _foundations[f];
+      if (pile.isNotEmpty) {
+        return _DragData(
+          fromFoundation: f,
+          cardIdx: pile.length - 1,
+          card: pile.last,
+        );
+      }
     }
     if (_selectedTableau != null) {
       final (colIdx, cardIdx) = _selectedTableau!;
@@ -293,6 +357,154 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
   }
 
   // ---------------------------------------------------------------------------
+  // ¿Quedan jugadas útiles?
+  // ---------------------------------------------------------------------------
+
+  /// Revisa si queda al menos una jugada que haga avanzar la partida.
+  /// No cuenta bajar cartas de las bases ni mover pilas de un lado a otro
+  /// sin destapar nada, porque eso no cambia la situación.
+  bool _hasUsefulMove() {
+    // 1) Mazo + descarte: robando una a una, todas las cartas acaban saliendo.
+    for (final card in [..._stock, ..._waste]) {
+      if (_fitsAnyFoundation(card)) return true;
+      if (_tableau.any((col) => _canPlaceOnTableau(card, col))) return true;
+    }
+
+    // 2) Columnas
+    for (int c = 0; c < 7; c++) {
+      final col = _tableau[c];
+      if (col.isEmpty) continue;
+
+      if (!col.last.faceUp) return true; // hay una carta por voltear
+      if (_fitsAnyFoundation(col.last)) return true;
+
+      for (int i = 0; i < col.length; i++) {
+        final card = col[i];
+        if (!card.faceUp) continue;
+
+        // Solo vale la pena moverla si destapa o libera algo.
+        final usefulToMove = i == 0
+            ? card.rank != 13 // libera la columna (un rey ahí ya está bien)
+            : !col[i - 1].faceUp || _fitsAnyFoundation(col[i - 1]);
+        if (!usefulToMove) continue;
+
+        for (int t = 0; t < 7; t++) {
+          if (t != c && _canPlaceOnTableau(card, _tableau[t])) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  void _checkNoMoves() {
+    if (_won || _autoCompleting || _noMovesShown) return;
+    if (_hasUsefulMove()) return;
+    _noMovesShown = true;
+    _showNoMovesDialog();
+  }
+
+  void _showNoMovesDialog() {
+    const crimson = Color(0xFF9E1B24);
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: const Color(0xFFFBF8F5),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(26),
+          side: const BorderSide(color: Color(0xFFEDE4DC)),
+        ),
+        titlePadding: const EdgeInsets.fromLTRB(24, 24, 24, 4),
+        title: const Column(
+          children: [
+            Icon(Icons.style_rounded, color: crimson, size: 40),
+            SizedBox(height: 6),
+            Text(
+              'Sin movimientos',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontFamily: 'Grand Hotel',
+                fontSize: 38,
+                color: crimson,
+                height: 1.1,
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Ya no quedan jugadas disponibles. Puedes deshacer tu última '
+              'jugada o empezar una partida nueva.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF5D534E), height: 1.4),
+            ),
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0xFFEDE4DC)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.star_rounded,
+                      size: 18, color: Color(0xFFC9A45C)),
+                  const SizedBox(width: 6),
+                  Text(
+                    '$_score puntos',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFF1A1817),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actionsAlignment: MainAxisAlignment.center,
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+        actions: [
+          if (_history.isNotEmpty)
+            OutlinedButton.icon(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                _undoMove();
+              },
+              icon: const Icon(Icons.undo_rounded, size: 18),
+              label: const Text('Deshacer'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: crimson,
+                side: const BorderSide(color: crimson),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(22),
+                ),
+              ),
+            ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              _newGame();
+            },
+            icon: const Icon(Icons.replay_rounded, size: 18),
+            label: const Text('Nueva partida'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: crimson,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(22),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // Autocompletado y victoria
   // ---------------------------------------------------------------------------
 
@@ -304,7 +516,11 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
     }
     // Sin cartas boca abajo en las columnas, la partida ya está resuelta.
     final allRevealed = _tableau.every((col) => col.every((c) => c.faceUp));
-    if (allRevealed && !_autoCompleting) _startAutoComplete();
+    if (allRevealed && !_autoCompleting) {
+      _startAutoComplete();
+      return;
+    }
+    _checkNoMoves();
   }
 
   void _declareWin() {
@@ -312,8 +528,7 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
     setState(() {
       _autoCompleting = false;
       _won = true;
-      _selectedTableau = null;
-      _wasteSelected = false;
+      _clearSelection();
       _dragging = null;
     });
     _showWinDialog();
@@ -332,6 +547,7 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
         child: _WinOverlay(
           time: _formattedTime,
           moves: _moves,
+          score: _score,
           onNewGame: () {
             Navigator.of(dialogContext).pop();
             _newGame();
@@ -344,8 +560,7 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
   void _startAutoComplete() {
     setState(() {
       _autoCompleting = true;
-      _selectedTableau = null;
-      _wasteSelected = false;
+      _clearSelection();
       _dragging = null;
     });
     _autoTimer = Timer.periodic(const Duration(milliseconds: 110), (timer) {
@@ -356,6 +571,7 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
       } else if (!moved) {
         timer.cancel();
         setState(() => _autoCompleting = false);
+        _checkNoMoves();
       }
     });
   }
@@ -367,10 +583,10 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
         final isDeck = identical(source, _waste) || identical(source, _stock);
         for (int i = source.length - 1; i >= 0; i--) {
           if (_canPlaceOnFoundation(source[i], pile)) {
-            // Un as solo abre una base vacía; las demás deben ser del palo.
             setState(() {
               pile.add(source.removeAt(i)..faceUp = true);
               _moves++;
+              _addScore(_ptsToFoundation);
             });
             return true;
           }
@@ -389,14 +605,31 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
   void _onTapWaste() {
     if (_locked || _waste.isEmpty) return;
     setState(() {
-      _selectedTableau = null;
-      _wasteSelected = !_wasteSelected;
+      final wasSelected = _wasteSelected;
+      _clearSelection();
+      _wasteSelected = !wasSelected;
     });
   }
 
   void _onTapFoundation(int fIndex) {
+    if (_locked) return;
     final selection = _currentSelection;
-    if (selection != null) _tryMove(selection, toFoundation: fIndex);
+
+    if (selection != null) {
+      // Tocar otra vez la misma base la deselecciona.
+      if (selection.fromFoundation == fIndex) {
+        setState(_clearSelection);
+        return;
+      }
+      if (_tryMove(selection, toFoundation: fIndex)) return;
+    }
+
+    // Seleccionar la carta de encima de la base para bajarla a una columna.
+    if (_foundations[fIndex].isEmpty) return;
+    setState(() {
+      _clearSelection();
+      _selectedFoundation = fIndex;
+    });
   }
 
   void _onTapTableau(int colIdx, int cardIdx) {
@@ -404,7 +637,8 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
     final col = _tableau[colIdx];
     final selection = _currentSelection;
 
-    if (_wasteSelected && selection != null) {
+    // Carta seleccionada en el descarte o en una base → intentar ponerla aquí.
+    if ((_wasteSelected || _selectedFoundation != null) && selection != null) {
       _tryMove(selection, toCol: colIdx);
       return;
     }
@@ -425,6 +659,7 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
         tapped.faceUp = true;
         _selectedTableau = null;
         _moves++;
+        _addScore(_ptsRevealCard);
       });
       _checkProgress();
       return;
@@ -432,11 +667,10 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
 
     if (tapped.faceUp) {
       setState(() {
-        _wasteSelected = false;
-        _selectedTableau =
-            (_selectedTableau?.$1 == colIdx && _selectedTableau?.$2 == cardIdx)
-                ? null
-                : (colIdx, cardIdx);
+        final same =
+            _selectedTableau?.$1 == colIdx && _selectedTableau?.$2 == cardIdx;
+        _clearSelection();
+        _selectedTableau = same ? null : (colIdx, cardIdx);
       });
     }
   }
@@ -462,12 +696,9 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
 
     return Draggable<_DragData>(
       key: ValueKey('waste-${card.id}'),
-      data: _DragData(fromCol: null, cardIdx: _waste.length - 1, card: card),
+      data: _DragData(cardIdx: _waste.length - 1, card: card),
       maxSimultaneousDrags: _locked ? 0 : 1,
-      onDragStarted: () => setState(() {
-        _selectedTableau = null;
-        _wasteSelected = false;
-      }),
+      onDragStarted: () => setState(_clearSelection),
       feedback: Material(
         color: Colors.transparent,
         child: _FaceCard(card: card, selected: true, width: 48, height: 68),
@@ -486,27 +717,53 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
       onAcceptWithDetails: (d) => _tryMove(d.data, toFoundation: i),
       builder: (context, candidates, rejected) {
         final hover = candidates.isNotEmpty;
-        return GestureDetector(
-          onTap: () => _onTapFoundation(i),
-          child: pile.isNotEmpty
-              ? _FaceCard(
-                  card: pile.last,
-                  selected: hover,
-                  width: 44,
-                  height: 64,
-                )
-              : _EmptySlot(
-                  width: 44,
-                  height: 64,
-                  highlighted: hover,
-                  child: const Text(
-                    'A',
-                    style: TextStyle(
-                      color: Color(0xFFB5A9A2),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
+        final emptySlot = _EmptySlot(
+          width: 44,
+          height: 64,
+          highlighted: hover,
+          child: const Text(
+            'A',
+            style: TextStyle(
+              color: Color(0xFFB5A9A2),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        );
+
+        if (pile.isEmpty) {
+          return GestureDetector(
+            onTap: () => _onTapFoundation(i),
+            child: emptySlot,
+          );
+        }
+
+        // La carta de encima de la base se puede arrastrar a una columna.
+        final card = pile.last;
+        return Draggable<_DragData>(
+          key: ValueKey('foundation-$i-${card.id}'),
+          data: _DragData(
+            fromFoundation: i,
+            cardIdx: pile.length - 1,
+            card: card,
+          ),
+          maxSimultaneousDrags: _locked ? 0 : 1,
+          onDragStarted: () => setState(_clearSelection),
+          feedback: Material(
+            color: Colors.transparent,
+            child: _FaceCard(card: card, selected: true, width: 44, height: 64),
+          ),
+          childWhenDragging: pile.length > 1
+              ? _FaceCard(card: pile[pile.length - 2], width: 44, height: 64)
+              : emptySlot,
+          child: GestureDetector(
+            onTap: () => _onTapFoundation(i),
+            child: _FaceCard(
+              card: card,
+              selected: hover || _selectedFoundation == i,
+              width: 44,
+              height: 64,
+            ),
+          ),
         );
       },
     );
@@ -534,8 +791,7 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
       data: data,
       maxSimultaneousDrags: _locked ? 0 : 1,
       onDragStarted: () => setState(() {
-        _selectedTableau = null;
-        _wasteSelected = false;
+        _clearSelection();
         _dragging = data;
       }),
       onDragCompleted: _endDrag,
@@ -636,10 +892,10 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    Center(
+                    const Center(
                       child: Text(
                         'Freya',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: 'Grand Hotel',
                           fontSize: 36,
                           color: Color(0xFF9E1B24),
@@ -658,8 +914,8 @@ class _SolitaireScreenState extends State<SolitaireScreen> {
                     Align(
                       alignment: Alignment.centerRight,
                       child: _StatBadge(
-                        icon: Icons.swap_horiz_rounded,
-                        text: '$_moves',
+                        icon: Icons.star_rounded,
+                        text: '$_score',
                         accent: ink,
                       ),
                     ),
@@ -1022,11 +1278,13 @@ class _SuitPainter extends CustomPainter {
 class _WinOverlay extends StatefulWidget {
   final String time;
   final int moves;
+  final int score;
   final VoidCallback onNewGame;
 
   const _WinOverlay({
     required this.time,
     required this.moves,
+    required this.score,
     required this.onNewGame,
   });
 
@@ -1095,6 +1353,7 @@ class _WinOverlayState extends State<_WinOverlay>
                   child: _WinCard(
                     time: widget.time,
                     moves: widget.moves,
+                    score: widget.score,
                     onNewGame: widget.onNewGame,
                   ),
                 ),
@@ -1110,11 +1369,13 @@ class _WinOverlayState extends State<_WinOverlay>
 class _WinCard extends StatelessWidget {
   final String time;
   final int moves;
+  final int score;
   final VoidCallback onNewGame;
 
   const _WinCard({
     required this.time,
     required this.moves,
+    required this.score,
     required this.onNewGame,
   });
 
@@ -1172,10 +1433,10 @@ class _WinCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 14),
-                FittedBox(
+                const FittedBox(
                   child: Text(
                     'You Win!',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'Grand Hotel',
                       color: _crimson,
                       fontSize: 58,
@@ -1200,14 +1461,18 @@ class _WinCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
+                      child: _stat(Icons.star_rounded, '$score', 'Puntos'),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
                       child: _stat(Icons.timer_outlined, time, 'Tiempo'),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
                       child: _stat(
                         Icons.swap_horiz_rounded,
                         '$moves',
-                        'Movimientos',
+                        'Jugadas',
                       ),
                     ),
                   ],
@@ -1239,7 +1504,7 @@ class _WinCard extends StatelessWidget {
 
   Widget _stat(IconData icon, String value, String label) {
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
@@ -1249,12 +1514,14 @@ class _WinCard extends StatelessWidget {
         children: [
           Icon(icon, size: 18, color: _gold),
           const SizedBox(height: 4),
-          Text(
-            value,
-            style: const TextStyle(
-              color: _ink,
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
+          FittedBox(
+            child: Text(
+              value,
+              style: const TextStyle(
+                color: _ink,
+                fontSize: 18,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
           Text(

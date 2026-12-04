@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:freya_mobile/screens/ar_makeup_screen.dart';
 import '../widgets/freya_nav_bar.dart';
 import 'home_screen.dart';
 import 'shop_screen.dart';
-import 'ar_makeup_screen.dart';
 import 'solitaire_screen.dart';
 
 class MainShell extends StatefulWidget {
